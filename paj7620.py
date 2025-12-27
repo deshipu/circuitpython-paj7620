@@ -56,6 +56,7 @@ FAR = 0x20
 CW = 0x40
 CCW = 0x80
 WAVE = 0x100
+NONE = 0x00
 
 
 class PAJ7620:
@@ -70,18 +71,9 @@ class PAJ7620:
     CW = CW
     CCW = CCW
     WAVE = WAVE
-    NONE = 0x00
+    NONE = NONE
 
     buf = bytearray(2)
-    
-    def _write_u8(self, reg, value):
-        """Write a single byte to register."""
-        # Write an 8-bit value to a device register using a 2-byte I2C write:
-        # buf[0] = register address, buf[1] = data byte
-        with self.device as device:
-            self.buf[0] = reg & 0xFF
-            self.buf[1] = value & 0xFF
-            device.write(self.buf)
 
     def __init__(self, i2c, addr=0x73):
         self.device = I2CDevice(i2c, addr)
@@ -92,7 +84,7 @@ class PAJ7620:
                 self.buf[1] = data
                 device.write(self.buf)
 
-    def gesture(self):
+    def read(self):
         """Read and clear the gestures from the sensor."""
 
         with self.device as device:
@@ -103,18 +95,17 @@ class PAJ7620:
         """ Read raw proximity value from register 0x6C (S_AvgY[8:1])."""
         
         with self.device as device:
-            # write register address, then read one byte
             device.write_then_readinto(bytes([0x6C]), self.buf, in_end=1)
         return self.buf[0]
 
     def proximity(self):
-        """Read raw proximity value from register 0x6C (S_AvgY[8:1]) and map from 255-70 to 255-0."""
+        """ Map the raw proximity from the reading 255-70 to 255-0."""
         
-        with self.device as device:
-            device.write_then_readinto(bytes([0x6C]), self.buf, in_end=1)
-            raw_value = self.buf[0]
-            # Map raw_value from 70-255 to 0-255; clamp values below 70 to 0
-            if raw_value < 70:
-                return 0 # This line was the primary indentation issue.
-            mapped_value = (255 * (raw_value - 70)) // 185
-            return min(mapped_value, 255)  # Ensure output doesn't exceed 255
+        raw_value = self.proximity_raw()
+        
+        # clamp values below 70 due to inconsistency    
+        if raw_value < 70:
+            return 0
+        
+        mapped_value = (255 * (raw_value - 70)) // 185
+        return min(mapped_value, 255)  # Ensure output doesn't exceed 255
